@@ -1193,21 +1193,41 @@ describe("API Session", () => {
           return invitation.accept().then(() => bob.transport.waitReceived());
         });
 
-        it("her ua should send ACK, BYE, 481", () => {
-          const spy = alice.transportSendSpy;
-          expect(spy).toHaveBeenCalledTimes(3);
-          expect(spy.calls.argsFor(0)).toEqual(SIP_ACK);
-          expect(spy.calls.argsFor(1)).toEqual(SIP_BYE);
-          expect(spy.calls.argsFor(2)).toEqual(SIP_481);
-        });
+        // Without an offer of our own to answer, a 200 carrying no description
+        // leaves nothing to negotiate. Stock SIP.js treats that as fatal and
+        // tears the session down; this fork accepts the call instead, so it is
+        // Bob who ends it and Alice only answers his BYE.
+        if (inviteWithoutSdp) {
+          it("her ua should send ACK, 200", () => {
+            const spy = alice.transportSendSpy;
+            expect(spy).toHaveBeenCalledTimes(2);
+            expect(spy.calls.argsFor(0)).toEqual(SIP_ACK);
+            expect(spy.calls.argsFor(1)).toEqual(SIP_200);
+          });
 
-        it("her ua should receive 200, BYE, 481", () => {
-          const spy = alice.transportReceiveSpy;
-          expect(spy).toHaveBeenCalledTimes(3);
-          expect(spy.calls.argsFor(0)).toEqual(SIP_200);
-          expect(spy.calls.argsFor(1)).toEqual(SIP_BYE);
-          expect(spy.calls.argsFor(2)).toEqual(SIP_481);
-        });
+          it("her ua should receive 200, BYE", () => {
+            const spy = alice.transportReceiveSpy;
+            expect(spy).toHaveBeenCalledTimes(2);
+            expect(spy.calls.argsFor(0)).toEqual(SIP_200);
+            expect(spy.calls.argsFor(1)).toEqual(SIP_BYE);
+          });
+        } else {
+          it("her ua should send ACK, BYE, 481", () => {
+            const spy = alice.transportSendSpy;
+            expect(spy).toHaveBeenCalledTimes(3);
+            expect(spy.calls.argsFor(0)).toEqual(SIP_ACK);
+            expect(spy.calls.argsFor(1)).toEqual(SIP_BYE);
+            expect(spy.calls.argsFor(2)).toEqual(SIP_481);
+          });
+
+          it("her ua should receive 200, BYE, 481", () => {
+            const spy = alice.transportReceiveSpy;
+            expect(spy).toHaveBeenCalledTimes(3);
+            expect(spy.calls.argsFor(0)).toEqual(SIP_200);
+            expect(spy.calls.argsFor(1)).toEqual(SIP_BYE);
+            expect(spy.calls.argsFor(2)).toEqual(SIP_481);
+          });
+        }
 
         it("her request delegate should onAccept", () => {
           const spy = inviterRequestDelegateMock;
@@ -1218,11 +1238,20 @@ describe("API Session", () => {
           expect(spy.onTrying).toHaveBeenCalledTimes(0);
         });
 
-        it("her session state should transition 'terminated'", () => {
-          const spy = inviterStateSpy;
-          expect(spy).toHaveBeenCalledTimes(1);
-          expect(spy.calls.argsFor(0)).toEqual([SessionState.Terminated]);
-        });
+        if (inviteWithoutSdp) {
+          it("her session state should transition 'established', 'terminated'", () => {
+            const spy = inviterStateSpy;
+            expect(spy).toHaveBeenCalledTimes(2);
+            expect(spy.calls.argsFor(0)).toEqual([SessionState.Established]);
+            expect(spy.calls.argsFor(1)).toEqual([SessionState.Terminated]);
+          });
+        } else {
+          it("her session state should transition 'terminated'", () => {
+            const spy = inviterStateSpy;
+            expect(spy).toHaveBeenCalledTimes(1);
+            expect(spy.calls.argsFor(0)).toEqual([SessionState.Terminated]);
+          });
+        }
 
         it("his session state should transition 'establishing', 'established', 'terminated'", () => {
           const spy = invitationStateSpy;
